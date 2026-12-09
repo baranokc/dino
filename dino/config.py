@@ -30,6 +30,11 @@ CALIBRATION_COUNTDOWN = 3
 # A blob smaller than this fraction of the ROI area is not treated as a hand.
 MIN_HAND_AREA_RATIO = 0.03
 
+# English voice for reading sentences aloud on macOS (`say -v '?'` lists voices).
+# The sentence is English (ASL glosses), so the system voice of a Turkish Mac would
+# read it with the wrong accent.
+MAC_VOICE = "Samantha"
+
 # Theme colors (also used for drawing on frames, converted to BGR there).
 COLOR_BG = "#060E1A"
 COLOR_PANEL = "#0B1A2E"
