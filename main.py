@@ -12,9 +12,11 @@ import sys
 
 os.environ.setdefault("QT_LOGGING_RULES", "qt.multimedia.*=false")
 
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from dino.ui.main_window import MainWindow
+from dino.ui.mascot import mascot_pixmap
 from dino.ui.theme import STYLESHEET
 
 
@@ -32,6 +34,7 @@ def main() -> int:
 
     app = QApplication(sys.argv)
     app.setApplicationName("dino")
+    app.setWindowIcon(QIcon(mascot_pixmap(256)))  # Dock icon when started from a terminal
     app.setStyleSheet(STYLESHEET)
     window = MainWindow(parse_source(args.source))
     window.show()
