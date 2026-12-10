@@ -123,6 +123,33 @@ QScrollBar:vertical {{ background: transparent; width: 8px; }}
 QScrollBar::handle:vertical {{ background: {c.COLOR_BORDER}; border-radius: 4px; min-height: 30px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
 
+/* ---------- dictionary and recording ---------- */
+QDialog {{ background: {c.COLOR_BG}; }}
+QLabel#dialogWord {{ font-size: 26px; font-weight: 800; color: {c.COLOR_CYAN}; }}
+QLabel#howText {{ font-size: 14px; color: {c.COLOR_TEXT}; }}
+QLabel#dinoLine {{ font-size: 15px; color: {c.COLOR_TEXT}; }}
+QLineEdit, QPlainTextEdit {{
+    background: {c.COLOR_PANEL_2}; border: 1px solid {c.COLOR_BORDER}; border-radius: 8px;
+    padding: 8px 10px; selection-background-color: rgba(0, 229, 255, 0.30);
+}}
+QLineEdit:focus, QPlainTextEdit:focus {{ border-color: {c.COLOR_CYAN}; }}
+QListWidget#signGrid {{ background: transparent; border: none; outline: none; }}
+QListWidget#signGrid::item {{
+    background: rgba(16, 38, 64, 0.85); border: 1px solid rgba(45, 140, 255, 0.24);
+    border-radius: 12px; color: {c.COLOR_TEXT}; padding: 6px;
+}}
+QListWidget#signGrid::item:hover {{ border-color: rgba(0, 229, 255, 0.55); }}
+QListWidget#signGrid::item:selected {{
+    background: rgba(0, 229, 255, 0.12); border: 1px solid {c.COLOR_CYAN}; color: {c.COLOR_CYAN};
+}}
+QListWidget#wordList {{
+    background: {c.COLOR_PANEL}; border: 1px solid {c.COLOR_BORDER}; border-radius: 10px;
+    outline: none; padding: 4px;
+}}
+QListWidget#wordList::item {{ padding: 8px 10px; border-radius: 7px; }}
+QListWidget#wordList::item:selected {{ background: rgba(0, 229, 255, 0.14); color: {c.COLOR_CYAN}; }}
+QMessageBox {{ background: {c.COLOR_PANEL}; }}
+
 QStatusBar {{ background: transparent; color: {c.COLOR_MUTED}; font-family: {FONT_MONO}; font-size: 11px; }}
 QToolTip {{ background: {c.COLOR_PANEL_2}; color: {c.COLOR_TEXT}; border: 1px solid {c.COLOR_CYAN}; }}
 """
