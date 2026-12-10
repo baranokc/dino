@@ -30,6 +30,14 @@ CALIBRATION_COUNTDOWN = 3
 # A blob smaller than this fraction of the ROI area is not treated as a hand.
 MIN_HAND_AREA_RATIO = 0.03
 
+# Recording a sign for the dictionary.
+RECORD_COUNTDOWN = 3  # seconds before the recording starts
+RECORD_SECONDS = 2.0  # length of one sample
+MIN_SEEN_RATIO = 0.6  # the hand must be found in at least this share of the frames
+SHAPE_SIZE = 64  # hand masks are stored cropped and scaled to SHAPE_SIZE x SHAPE_SIZE
+GIF_WIDTH = 180  # width of the GIFs made from recordings
+GIF_FPS = 10
+
 # English voice for reading sentences aloud on macOS (`say -v '?'` lists voices).
 # The sentence is English (ASL glosses), so the system voice of a Turkish Mac would
 # read it with the wrong accent.
