@@ -29,7 +29,7 @@ GIFs for typed sentences, and lets you record new signs. Dino, the blue dinosaur
 | 14 | Motion | trajectory, optical flow | L2 | 🔜 |
 | 15 | Static sign matching | nearest template | L2 | 🔜 |
 | 16 | Dynamic sign matching | Dynamic Time Warping | — | 🔜 |
-| 17 | GIF generation | frame overlay | — | 🔜 |
+| 17 | Sign recording, shape normalization, GIF | `boundingRect`, `resize` | — | ✅ |
 
 Lecture = CENG376 lecture notes (L1–L6). The **Pipeline** tab shows steps 1–11 live.
 
@@ -42,11 +42,18 @@ pip install -r requirements.txt
 python main.py                     # or: --source 1 (other camera), --source demo.mp4 (video)
 ```
 
+On a Mac, `python tools/make_mac_app.py` builds `dist/dino.app` (Dino icon, double-click to start).
+
 ## Usage
 
 1. Press **Learn background** with your hand out of the box.
 2. Press **Sample color** and cover the small square with your hand (or a plain glove in **Glove** mode).
 3. Works best with a plain background, even light and long sleeves.
+4. **Dictionary** tab: 97 signs (61 words, A–Z, 0–9), each with how to make it. Pick one and press
+   **Record a sample**; the first sample becomes its "how to do it" GIF.
+   **+ Add word**: Dino tells how to sign it; unknown words are fingerspelled, with a link to an online dictionary.
+5. **Teach Dino a sign** (Translate tab): pick which word a sign means, then record it.
+6. **Text → sign** (Translate tab): type English and press **Sign it**; Dino shows each sign in turn.
 
 ## Project structure
 
@@ -54,8 +61,13 @@ python main.py                     # or: --source 1 (other camera), --source dem
 main.py                 entry point
 dino/segmentation.py    hand segmentation pipeline
 dino/camera.py          camera thread
+dino/recorder.py        records a sign sample (frames, normalized masks, trajectory)
+dino/dictionary.py      sign dictionary: JSON, GIF and .npz samples in data/
+dino/starter_signs.py   starter words, letters and numbers with how to make them
+dino/spelling.py        text -> signs, fingerspelling for unknown words
 dino/speech.py          read aloud (OS text-to-speech)
-dino/ui/                interface: translate tab, pipeline tab, Dino mascot
+dino/ui/                interface: translate, dictionary and pipeline tabs, recording window, Dino
+tools/make_mac_app.py   builds a double-clickable Mac app
 tests/                  pytest tests (run: pytest)
 ```
 
