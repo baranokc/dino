@@ -34,8 +34,8 @@ def make_packet():
     return FramePacket(frame, (x, y, w, h), res, seg.params, seg.params_version, False, False, 30.0)
 
 
-def test_window_shows_a_frame_in_both_tabs(app):
-    win = MainWindow(start_camera=False)
+def test_window_shows_a_frame_in_both_tabs(app, tmp_path):
+    win = MainWindow(start_camera=False, data_dir=tmp_path)
     pkt = make_packet()
     assert pkt.seg.found
     for _ in range(6):  # Dino reacts only after a few stable frames
