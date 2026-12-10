@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# dino: your own sign recordings (GIFs of your hand) stay on this computer
+data/
