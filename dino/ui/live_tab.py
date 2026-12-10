@@ -7,13 +7,17 @@ import time
 import cv2
 import numpy as np
 from PySide6.QtCore import QTimer, Signal
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton,
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+                               QStackedWidget,
                                QVBoxLayout, QWidget)
 
 from .. import config
 from ..camera import CameraWorker, FramePacket
+from ..dictionary import SignDictionary
 from ..segmentation import draw_hand, sample_box
+from ..spelling import plan_sentence
 from .dino_panel import DinoPanel, SentenceCard
+from .sign_player import SignPlayer
 from .widgets import Card, StageTile, VideoStage, VideoView
 
 CYAN = config.hex_to_bgr(config.COLOR_CYAN)
@@ -36,7 +40,9 @@ MSG_BG_DONE = "Got the background! Now show me your color."
 MSG_COLOR_COUNTDOWN = "Cover the small square with your hand so I can learn your color…"
 MSG_COLOR_DONE = "Color learned! Now I can see you much better."
 MSG_RESET = "I forgot everything. Let's calibrate again."
-MSG_UNKNOWN = "I don't know this sign yet. Will you teach me?"
+MSG_NOTHING_TO_SIGN = "Type an English word or sentence first, then press “Sign it”."
+MSG_YOUR_TURN = "Your turn! Try those signs in front of the camera."
+MSG_UNKNOWN = "I don't know this sign yet. Will you teach me? Press “Teach Dino” below."
 
 
 def draw_brackets(img: np.ndarray, rect, color, length: int = 26, thickness: int = 3) -> None:
@@ -49,10 +55,13 @@ def draw_brackets(img: np.ndarray, rect, color, length: int = 26, thickness: int
 
 class LiveTab(QWidget):
     openPipeline = Signal()
+    teachRequested = Signal()
+    addWordRequested = Signal(str)
 
-    def __init__(self, worker: CameraWorker, parent=None):
+    def __init__(self, worker: CameraWorker, dictionary: SignDictionary, parent=None):
         super().__init__(parent)
         self.worker = worker
+        self.dictionary = dictionary
         self._countdown_kind: str | None = None  # "color" | "background"
         self._countdown_left = 0
         self._timer = QTimer(self)
@@ -160,7 +169,32 @@ class LiveTab(QWidget):
 
         dino_card = Card("Translation")
         self.dino = DinoPanel()
-        dino_card.body.addWidget(self.dino, 1)
+        self.player = SignPlayer(dictionary)
+        self.player.finished.connect(self.stop_signing)
+        self.player.addWordRequested.connect(self.addWordRequested.emit)
+        self.dino_stack = QStackedWidget()
+        self.dino_stack.addWidget(self.dino)
+        self.dino_stack.addWidget(self.player)
+        dino_card.body.addWidget(self.dino_stack, 1)
+
+        # Text -> sign: type English, Dino shows how to sign it.
+        text_row = QHBoxLayout()
+        text_row.setSpacing(6)
+        self.text_input = QLineEdit()
+        self.text_input.setPlaceholderText("Type English, e.g. thank you shush")
+        self.text_input.setClearButtonEnabled(True)
+        self.text_input.returnPressed.connect(self.sign_text)
+        self.sign_btn = QPushButton("Sign it")
+        self.sign_btn.setObjectName("primary")
+        self.sign_btn.clicked.connect(self.sign_text)
+        text_row.addWidget(self.text_input, 1)
+        text_row.addWidget(self.sign_btn)
+        dino_card.body.addLayout(text_row)
+
+        self.teach_btn = QPushButton("Teach Dino a sign")
+        self.teach_btn.setToolTip("Dino doesn't know a sign? Pick its word and record it.")
+        self.teach_btn.clicked.connect(self.teachRequested.emit)
+        dino_card.body.addWidget(self.teach_btn)
         right.addWidget(dino_card, 1)
 
         self.sentence = SentenceCard()
@@ -180,6 +214,22 @@ class LiveTab(QWidget):
         self.dino.say(word, kind="translation", mood="happy")
         self.sentence.add_word(word)
         self._hold_until = time.monotonic() + HOLD_SECONDS
+
+    # ------------------------------------------------------------ text -> sign
+    def sign_text(self) -> None:
+        """Show the signs for the typed text, one by one."""
+        steps = plan_sentence(self.text_input.text(), self.dictionary)
+        if not steps:
+            self.stop_signing()
+            self.dino.say(MSG_NOTHING_TO_SIGN, mood="confused")
+            return
+        self.dino_stack.setCurrentWidget(self.player)
+        self.player.play(steps)
+
+    def stop_signing(self) -> None:
+        if self.dino_stack.currentWidget() is self.player:
+            self.dino_stack.setCurrentWidget(self.dino)
+            self.dino.say(MSG_YOUR_TURN, mood="happy")
 
     def show_unknown(self) -> None:
         self._say_held(MSG_UNKNOWN, mood="confused")
