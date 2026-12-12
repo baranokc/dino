@@ -151,3 +151,46 @@ def test_text_to_sign_player(app, tmp_path):
         player.next()  # the last "next" finishes
     assert live.dino_stack.currentWidget() is live.dino
     win.close()
+
+
+def test_live_recognition_says_the_sign_once(app, tmp_path):
+    import cv2
+    import numpy as np
+
+    from dino.camera import FramePacket
+    from dino.features import largest_contour
+    from dino.segmentation import SegParams, SegResult
+    from dino.ui.live_tab import MSG_NO_SIGNS
+
+    from .shapes import HANDS, hand_mask
+    from .test_recognizer import fake_recording
+
+    def packet(fingers):
+        mask = hand_mask(fingers) if fingers is not None else np.zeros((300, 300), np.uint8)
+        c = largest_contour(mask)
+        m = cv2.moments(mask, binaryImage=True)
+        centroid = (int(m["m10"] / m["m00"]), int(m["m01"] / m["m00"])) if c is not None else None
+        hull = cv2.convexHull(c) if c is not None else None
+        seg = SegResult(c is not None, mask, c, hull, centroid, float((mask > 0).mean()))
+        frame = np.zeros((400, 600, 3), np.uint8)
+        return FramePacket(frame, (250, 50, 300, 300), seg, SegParams(), 0, False, False, 20.0)
+
+    win = MainWindow(start_camera=False, data_dir=tmp_path)
+    live = win.live_tab
+    for _ in range(60):  # nothing recorded yet: Dino asks to be taught
+        live.update_packet(packet(HANDS["V"]))
+    assert live.dino.bubble.text == MSG_NO_SIGNS
+
+    for word, hand in (("V", "V"), ("5", "five")):
+        for k in range(2):
+            win.dictionary.add_sample(win.dictionary.get(word), fake_recording(HANDS[hand], jitter=k))
+    for _ in range(25):
+        live.update_packet(packet(HANDS["V"]))
+    assert live.guess is not None and live.guess.word == "V"
+    assert live.sentence.words == ["V"]  # said once, not every frame
+    for _ in range(8):
+        live.update_packet(packet(None))  # hand leaves
+    for _ in range(25):
+        live.update_packet(packet(HANDS["five"]))
+    assert live.sentence.words == ["V", "5"]
+    win.close()

@@ -14,6 +14,10 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLa
 from .. import config
 from ..camera import CameraWorker, FramePacket
 from ..dictionary import SignDictionary
+from ..features import lowpass_outline, shape_features
+from ..motion import MotionRecognizer, MotionTracker
+from ..recognizer import MIN_CONFIDENCE, Match, StaticRecognizer, Stabilizer
+from ..recorder import normalize_mask
 from ..segmentation import draw_hand, sample_box
 from ..spelling import plan_sentence
 from .dino_panel import DinoPanel, SentenceCard
@@ -43,6 +47,9 @@ MSG_RESET = "I forgot everything. Let's calibrate again."
 MSG_NOTHING_TO_SIGN = "Type an English word or sentence first, then press “Sign it”."
 MSG_YOUR_TURN = "Your turn! Try those signs in front of the camera."
 MSG_UNKNOWN = "I don't know this sign yet. Will you teach me? Press “Teach Dino” below."
+MSG_NO_SIGNS = ("I don't know any signs yet. Record a few in the Dictionary (2 or more takes "
+                "each), then show them to me.")
+WHITE = (255, 255, 255)
 
 
 def draw_brackets(img: np.ndarray, rect, color, length: int = 26, thickness: int = 3) -> None:
@@ -62,6 +69,11 @@ class LiveTab(QWidget):
         super().__init__(parent)
         self.worker = worker
         self.dictionary = dictionary
+        self.recognizer = StaticRecognizer(dictionary)
+        self.stabilizer = Stabilizer()
+        self.motion = MotionRecognizer(dictionary)
+        self.tracker = MotionTracker(self.motion)
+        self.guess: Match | None = None  # Dino's guess for the current frame
         self._countdown_kind: str | None = None  # "color" | "background"
         self._countdown_left = 0
         self._timer = QTimer(self)
@@ -210,7 +222,7 @@ class LiveTab(QWidget):
         self._hold_until = time.monotonic() + HOLD_SECONDS
 
     def show_translation(self, word: str) -> None:
-        """Called by the recognizer (phase 3): Dino says the word, it joins the sentence."""
+        """Called by the recognizer: Dino says the word, it joins the sentence."""
         self.dino.say(word, kind="translation", mood="happy")
         self.sentence.add_word(word)
         self._hold_until = time.monotonic() + HOLD_SECONDS
@@ -232,7 +244,40 @@ class LiveTab(QWidget):
             self.dino.say(MSG_YOUR_TURN, mood="happy")
 
     def show_unknown(self) -> None:
-        self._say_held(MSG_UNKNOWN, mood="confused")
+        known = self.recognizer.words or self.motion.words
+        self._say_held(MSG_UNKNOWN if known else MSG_NO_SIGNS, mood="confused")
+
+    # ------------------------------------------------------------ recognition
+    def recognize(self, pkt: FramePacket) -> None:
+        """Still signs: guess every frame, Dino speaks once the guess is steady.
+        Moving signs: the last seconds are compared with recorded ones (DTW)."""
+        seg = pkt.seg
+        busy = (self._countdown_kind or pkt.learning_background
+                or self.dino_stack.currentWidget() is not self.dino)
+        if busy:
+            self.guess = None
+            self.stabilizer.reset()
+            self.tracker.reset()
+            return
+        self.recognizer.refresh()  # cheap unless the dictionary changed
+        self.motion.refresh()
+        self.guess = None
+        centroid, features = None, None
+        if seg.found:
+            features = shape_features(normalize_mask(seg.mask, seg.contour))
+            self.guess = self.recognizer.classify_features(features)
+            _, _, w, h = pkt.roi_rect
+            centroid = (seg.centroid[0] / w, seg.centroid[1] / h)
+        moving = self.tracker.update(seg.found, centroid, features.fd if features else None, pkt.fps)
+        if moving:
+            self.stabilizer.quiet()
+            self.show_translation(moving.word)
+            return
+        event = self.stabilizer.update(seg.found, centroid, self.guess)
+        if event == ("unknown", None):
+            self.show_unknown()
+        elif event:
+            self.show_translation(event[1])
 
     # ------------------------------------------------------------ calibration
     def _start_countdown(self, kind: str) -> None:
@@ -305,8 +350,20 @@ class LiveTab(QWidget):
         draw_brackets(frame, (x, y, w, h), color)
         label = "SIGN AREA  -  HAND DETECTED" if seg.found else "SIGN AREA  -  WAITING FOR HAND"
         cv2.putText(frame, label, (x + 2, y - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv2.LINE_AA)
+        self.recognize(pkt)
         if seg.found:
             draw_hand(frame, seg.contour, seg.hull, seg.centroid, offset=(x, y))
+            # What the recognizer compares: the outline after the Fourier lowpass.
+            outline = lowpass_outline(seg.contour) + np.array([x, y], np.int32)
+            cv2.polylines(frame, [outline], True, WHITE, 1, cv2.LINE_AA)
+            if self.recognizer.words:
+                sure = self.guess is not None and self.guess.confidence >= MIN_CONFIDENCE
+                if self.guess:
+                    text = f"DINO SEES: {self.guess.word.upper()}  {self.guess.confidence * 100:3.0f}%"
+                else:
+                    text = "DINO SEES: ?"
+                cv2.putText(frame, text, (x + 10, y + h - 14), cv2.FONT_HERSHEY_SIMPLEX, 0.6,
+                            CYAN if sure else WARN, 2, cv2.LINE_AA)
 
         if self._countdown_kind == "color":
             sx, sy, sw, sh = sample_box((h, w))
