@@ -44,6 +44,14 @@ def test_empty_roi_has_no_hand():
     assert res.mask.sum() == 0
 
 
+def test_whole_area_matching_is_not_a_hand():
+    # After a bad color sample the whole box can match: that is not a hand.
+    roi = np.full((300, 260, 3), SKIN_BGR, np.uint8)
+    res = HandSegmenter(SegParams(use_background=False)).process(roi)
+    assert not res.found
+    assert res.area_ratio > 0.9
+
+
 def test_all_nine_stages_are_produced():
     res = HandSegmenter().process(make_roi())
     assert len(res.stages) == 9

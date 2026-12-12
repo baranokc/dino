@@ -29,6 +29,9 @@ CALIBRATION_COUNTDOWN = 3
 
 # A blob smaller than this fraction of the ROI area is not treated as a hand.
 MIN_HAND_AREA_RATIO = 0.03
+# A blob larger than this is not a hand either: the whole area matched the color
+# (a bad color sample or a lighting change). Real hands fill at most about a third.
+MAX_HAND_AREA_RATIO = 0.6
 
 # Recording a sign for the dictionary.
 RECORD_COUNTDOWN = 3  # seconds before the recording starts

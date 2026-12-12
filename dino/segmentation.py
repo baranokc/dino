@@ -57,6 +57,7 @@ class SegParams:
     bg_threshold: int = 30
 
     min_area_ratio: float = config.MIN_HAND_AREA_RATIO
+    max_area_ratio: float = config.MAX_HAND_AREA_RATIO
 
 
 @dataclass
@@ -283,7 +284,7 @@ class HandSegmenter:
         if contours:
             biggest = max(contours, key=cv2.contourArea)
             area_ratio = cv2.contourArea(biggest) / roi_area
-            if area_ratio >= p.min_area_ratio:
+            if p.min_area_ratio <= area_ratio <= p.max_area_ratio:
                 contour = biggest
                 hull = cv2.convexHull(contour)
                 m = cv2.moments(contour)
