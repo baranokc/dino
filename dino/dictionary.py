@@ -95,6 +95,7 @@ class SignDictionary:
         self.path = self.root / "dictionary.json"
         self.signs: dict[str, Sign] = {}
         self.removed: set[str] = set()  # starter signs the user deleted (not added back)
+        self.version = 0  # goes up on every change, so the recognizer knows when to reload
         self.load()
 
     # ------------------------------------------------------------ file
@@ -119,6 +120,7 @@ class SignDictionary:
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
         tmp.replace(self.path)  # never leave a half-written dictionary behind
+        self.version += 1
 
     # ------------------------------------------------------------ lookup
     def __len__(self) -> int:
