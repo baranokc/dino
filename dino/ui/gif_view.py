@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRectF, Qt
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QMovie, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
@@ -12,6 +12,8 @@ from .. import config
 
 
 class GifView(QWidget):
+    ended = Signal()  # the GIF reached its last frame (once per loop)
+
     def __init__(self, placeholder: str = "", radius: int = 12, parent=None):
         super().__init__(parent)
         self._movie: QMovie | None = None
@@ -48,8 +50,18 @@ class GifView(QWidget):
             self.update()
             return
         self._movie, self._buffer = movie, buffer
-        movie.frameChanged.connect(self.update)
+        movie.frameChanged.connect(self._frame_changed)
         movie.start()
+
+    def _frame_changed(self, n: int) -> None:
+        self.update()
+        if self._movie is not None and n == self._movie.frameCount() - 1:
+            self.ended.emit()
+
+    def hold(self) -> None:
+        """Stop on the frame shown now (e.g. the last one, before the next sign)."""
+        if self._movie is not None:
+            self._movie.setPaused(True)
 
     def _stop(self) -> None:
         if self._movie is not None:

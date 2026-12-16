@@ -153,6 +153,41 @@ def test_text_to_sign_player(app, tmp_path):
     win.close()
 
 
+def test_player_moves_on_by_itself(app, tmp_path, monkeypatch):
+    import numpy as np
+    from PySide6.QtTest import QTest
+
+    from dino.dictionary import write_gif
+    from dino.ui import sign_player
+
+    monkeypatch.setattr(sign_player, "HOLD_MS", 10)
+    monkeypatch.setattr(sign_player, "NO_GIF_MS", {"letter": 30, "number": 30})
+    monkeypatch.setattr(sign_player, "NO_GIF_WORD_MS", 60_000)  # only a GIF's end moves on
+    win = MainWindow(start_camera=False, data_dir=tmp_path)
+    you = win.dictionary.get("you")
+    path = win.dictionary.gif_path(you, "01")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_gif(path, [np.full((40, 40, 3), v, np.uint8) for v in (0, 120, 240)], fps=10)
+    you.samples.append("01")
+
+    live = win.live_tab
+    live.text_input.setText("you me")
+    live.sign_text()
+    player = live.player
+    assert player.gif.has_gif and player.pos == 0
+    QTest.qWait(800)  # the 3-frame GIF played once, then the next sign
+    assert player.pos == 1
+    QTest.qWait(100)  # the last sign stays until Done
+    assert player.pos == 1 and live.dino_stack.currentWidget() is player
+
+    live.text_input.setText("hi")  # not recorded: each letter stays a moment
+    live.sign_text()
+    assert player.pos == 0
+    QTest.qWait(150)
+    assert player.pos == 1
+    win.close()
+
+
 def test_live_recognition_says_the_sign_once(app, tmp_path):
     import cv2
     import numpy as np

@@ -1,8 +1,13 @@
-"""Text -> sign: shows the signs of a typed sentence one by one (GIF + how to make it)."""
+"""Text -> sign: shows the signs of a typed sentence one by one (GIF + how to make it).
+
+It moves on by itself: when a sign's GIF has played once it holds the last frame for a
+moment and shows the next sign. A sign without a GIF stays long enough to read how to
+make it. Back / Next still work, and the last sign keeps playing until Done.
+"""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, Qt, QUrl, Signal
+from PySide6.QtCore import QRectF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QPainter, QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
@@ -29,6 +34,11 @@ def symbol_pixmap(text: str, size: int = 240) -> QPixmap:
     return pm
 
 
+HOLD_MS = 600  # pause on the last frame of a GIF before the next sign
+NO_GIF_MS = {"letter": 1500, "number": 1500}  # how long a sign without a GIF stays
+NO_GIF_WORD_MS = 3500  # a word without a GIF: time to read how to make it
+
+
 class SignPlayer(QWidget):
     finished = Signal()
     addWordRequested = Signal(str)  # an unknown (fingerspelled) word
@@ -39,6 +49,9 @@ class SignPlayer(QWidget):
         self.steps: list[Step] = []
         self.pos = 0
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.timeout.connect(self._advance)
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -62,6 +75,7 @@ class SignPlayer(QWidget):
 
         self.gif = GifView()
         self.gif.setMinimumHeight(150)
+        self.gif.ended.connect(self._gif_ended)
         lay.addWidget(self.gif, 1)
 
         self.how = QLabel()
@@ -89,7 +103,7 @@ class SignPlayer(QWidget):
         self.done_btn = QPushButton("Done")
         self.prev_btn.clicked.connect(self.prev)
         self.next_btn.clicked.connect(self.next)
-        self.done_btn.clicked.connect(self.finished.emit)
+        self.done_btn.clicked.connect(self._done)
         row.addWidget(self.prev_btn)
         row.addWidget(self.next_btn, 1)
         row.addWidget(self.done_btn)
@@ -105,12 +119,44 @@ class SignPlayer(QWidget):
         self._show()
         self.setFocus()
 
+    @property
+    def at_last(self) -> bool:
+        return self.pos >= len(self.steps) - 1
+
     def next(self) -> None:
-        if self.pos < len(self.steps) - 1:
+        if not self.at_last:
             self.pos += 1
             self._show()
         else:
-            self.finished.emit()
+            self._done()
+
+    def _done(self) -> None:
+        self.timer.stop()
+        self.finished.emit()
+
+    def _advance(self) -> None:
+        if not self.at_last:
+            self.next()
+
+    def _gif_ended(self) -> None:
+        # The last sign keeps looping; the others hold their last frame, then move on.
+        if not self.at_last and not self.timer.isActive():
+            self.gif.hold()
+            self.timer.start(HOLD_MS)
+
+    def _start_reading_time(self) -> None:
+        """A sign without a GIF has no end to wait for: give it a fixed time."""
+        if self.steps and not self.at_last and not self.gif.has_gif:
+            self.timer.start(NO_GIF_MS.get(self.current.sign.category, NO_GIF_WORD_MS))
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        if not self.timer.isActive():
+            self._start_reading_time()
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        self.timer.stop()
+        super().hideEvent(event)
 
     def prev(self) -> None:
         if self.pos > 0:
@@ -123,7 +169,7 @@ class SignPlayer(QWidget):
         elif event.key() == Qt.Key.Key_Left:
             self.prev()
         elif event.key() == Qt.Key.Key_Escape:
-            self.finished.emit()
+            self._done()
         else:
             super().keyPressEvent(event)
 
@@ -131,6 +177,7 @@ class SignPlayer(QWidget):
         QDesktopServices.openUrl(QUrl(lookup_url(self.current.word)))
 
     def _show(self) -> None:
+        self.timer.stop()
         step = self.current
         sign: Sign = step.sign
         self.counter.setText(f"{self.pos + 1} / {len(self.steps)}")
@@ -157,6 +204,7 @@ class SignPlayer(QWidget):
             self.gif.clear("Not recorded yet", symbol_pixmap(sign.word))
         else:
             self.gif.clear("Not recorded yet: read how to make it below.", mascot_pixmap(240, "happy"))
+        self._start_reading_time()
 
         self.prev_btn.setEnabled(self.pos > 0)
         self.next_btn.setText("Next  ▶" if self.pos < len(self.steps) - 1 else "Finish")
