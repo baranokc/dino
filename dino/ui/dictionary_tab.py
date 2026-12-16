@@ -1,4 +1,7 @@
-"""Dictionary tab: every sign dino knows, its GIF and how to make it. Add words, record samples."""
+"""Dictionary tab: every sign dino knows, its GIF and how to make it. Add words, record samples.
+
+The samples of the chosen sign are shown one by one: click one to play it, delete the bad ones.
+"""
 
 from __future__ import annotations
 
@@ -19,6 +22,8 @@ from .widgets import Card
 
 THUMB = QSize(132, 104)
 GRID = QSize(152, 146)
+SAMPLE_THUMB = QSize(50, 40)
+SAMPLE_GRID = QSize(56, 60)  # 6 tiles fit in one row of the detail card
 
 
 def sign_thumbnail(sign: Sign, gif_path) -> QIcon:
@@ -241,8 +246,23 @@ class DictionaryTab(QWidget):
         chips.addStretch(1)
         detail.body.addLayout(chips)
         self.gif = GifView()
-        self.gif.setMinimumHeight(220)
+        self.gif.setMinimumHeight(200)
         detail.body.addWidget(self.gif, 1)
+        self.samples_title = QLabel("SAMPLES · click one to play it · #1 is the guide")
+        self.samples_title.setObjectName("cardTitle")
+        detail.body.addWidget(self.samples_title)
+        self.samples = QListWidget()
+        self.samples.setObjectName("sampleStrip")
+        self.samples.setViewMode(QListView.ViewMode.IconMode)
+        self.samples.setFlow(QListView.Flow.LeftToRight)
+        self.samples.setWrapping(True)
+        self.samples.setResizeMode(QListView.ResizeMode.Adjust)
+        self.samples.setMovement(QListView.Movement.Static)
+        self.samples.setIconSize(SAMPLE_THUMB)
+        self.samples.setGridSize(SAMPLE_GRID)
+        self.samples.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.samples.currentItemChanged.connect(self._sample_changed)
+        detail.body.addWidget(self.samples)
         how_title = QLabel("HOW TO SIGN IT")
         how_title.setObjectName("cardTitle")
         detail.body.addWidget(how_title)
@@ -255,9 +275,9 @@ class DictionaryTab(QWidget):
         self.record_btn.clicked.connect(lambda: self.current and self.recordRequested.emit(self.current))
         detail.body.addWidget(self.record_btn)
         row = QHBoxLayout()
-        self.del_sample_btn = QPushButton("Delete last sample")
+        self.del_sample_btn = QPushButton("Delete this sample")
         self.del_sign_btn = QPushButton("Delete sign")
-        self.del_sample_btn.clicked.connect(self.delete_last_sample)
+        self.del_sample_btn.clicked.connect(self.delete_sample)
         self.del_sign_btn.clicked.connect(self.delete_sign)
         row.addWidget(self.del_sample_btn)
         row.addWidget(self.del_sign_btn)
@@ -298,7 +318,9 @@ class DictionaryTab(QWidget):
         self.count.setText(f"{total} signs  ·  {recorded} recorded")
 
     def _thumbnail(self, sign: Sign) -> QIcon:
-        gif = self.dictionary.guide_gif(sign)
+        return self._thumbnail_for(sign, self.dictionary.guide_gif(sign))
+
+    def _thumbnail_for(self, sign: Sign, gif) -> QIcon:
         key = (sign.slug, str(gif))
         if key not in self._thumbs:
             self._thumbs[key] = sign_thumbnail(sign, gif)
@@ -312,7 +334,6 @@ class DictionaryTab(QWidget):
         has = sign is not None
         for b in (self.record_btn, self.del_sign_btn):
             b.setEnabled(has)
-        self.del_sample_btn.setEnabled(has and bool(sign.samples))
         if not has:
             self.word.setText("No sign found")
             self.how.setText("Not in the dictionary. Press “+ Add word” and I'll tell you how to sign it.")
@@ -320,6 +341,7 @@ class DictionaryTab(QWidget):
                 chip.hide()
             self.gif.clear("", None)
             self._gif_shown = None
+            self._fill_samples(None)
             return
         self.word.setText(sign.word)
         texts = (sign.category, "moving" if sign.moving else "still", sample_count_text(len(sign.samples)))
@@ -328,20 +350,61 @@ class DictionaryTab(QWidget):
             chip.show()
         self.how.setText(sign.how or "No description yet. " + spelling_text(sign.word, self.dictionary))
         self.record_btn.setText("Record another sample" if sign.samples else "Record a sample")
-        gif = self.dictionary.guide_gif(sign)
-        shown = f"{sign.slug}:{gif}"
-        if shown == self._gif_shown:
-            return
-        self._gif_shown = shown
-        if gif is not None:
-            self.gif.set_file(gif)
-        else:
+        self._fill_samples(sign)
+        if not sign.samples:
+            self._gif_shown = None
             self.gif.clear("Not recorded yet.\nRecord a sample to teach Dino.", mascot_pixmap(240, "confused"))
+
+    def _fill_samples(self, sign: Sign | None, select: int = 0) -> None:
+        """One small tile per recorded sample; the chosen one plays in the big view."""
+        self.samples.blockSignals(True)
+        self.samples.clear()
+        ids = sign.samples if sign is not None else []
+        for k, sample_id in enumerate(ids):
+            item = QListWidgetItem(self._sample_thumbnail(sign, sample_id), f"#{k + 1}")
+            item.setData(Qt.ItemDataRole.UserRole, sample_id)
+            item.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+            item.setToolTip(f"Sample #{k + 1} of “{sign.word}” (file {sample_id})"
+                            + (" (the first one is the “how to do it” GIF)" if k == 0 else ""))
+            self.samples.addItem(item)
+        self.samples.blockSignals(False)
+        rows = max(1, -(-len(ids) // 6))  # as many rows as needed, no scroll bar
+        self.samples.setFixedHeight(rows * SAMPLE_GRID.height() + 10)
+        self.samples_title.setVisible(bool(ids))
+        self.samples.setVisible(bool(ids))
+        self.del_sample_btn.setEnabled(bool(ids))
+        if ids:
+            self.samples.setCurrentRow(min(select, len(ids) - 1))  # plays it
+
+    def _sample_thumbnail(self, sign: Sign, sample_id: str) -> QIcon:
+        path = self.dictionary.gif_path(sign, sample_id)
+        return self._thumbnail_for(sign, path if path.exists() else None)
+
+    @property
+    def current_sample(self) -> str | None:
+        item = self.samples.currentItem()
+        return item.data(Qt.ItemDataRole.UserRole) if item is not None else None
+
+    def _sample_changed(self, item: QListWidgetItem | None, _prev=None) -> None:
+        sign = self.current
+        if sign is None or item is None:
+            return
+        path = self.dictionary.gif_path(sign, item.data(Qt.ItemDataRole.UserRole))
+        shown = f"{sign.slug}:{path}"
+        if shown == self._gif_shown:
+            return  # already playing: do not restart it
+        self._gif_shown = shown
+        if path.exists():
+            self.gif.set_file(path)
+        else:
+            self.gif.clear("This sample has no GIF.", mascot_pixmap(240, "confused"))
 
     # ------------------------------------------------------------ actions
     def on_saved(self, sign: Sign) -> None:
-        """A sample was recorded: update its thumbnail, GIF and counts."""
+        """A sample was recorded: update its thumbnail, GIF and counts, and show the new take."""
         self.refresh(select=sign)
+        if self.current is sign:
+            self._fill_samples(sign, select=len(sign.samples) - 1)
 
     def add_word(self, word: str = "") -> None:
         dlg = AddWordDialog(self.dictionary, word or self.search.text(), self)
@@ -357,13 +420,18 @@ class DictionaryTab(QWidget):
                                       QMessageBox.StandardButton.No)
         return answer == QMessageBox.StandardButton.Yes
 
-    def delete_last_sample(self) -> None:
-        sign = self.current
-        if sign is None or not sign.samples:
+    def delete_sample(self) -> None:
+        """Delete the sample that is playing (picked in the strip)."""
+        sign, sample_id = self.current, self.current_sample
+        if sign is None or sample_id is None:
             return
-        if self._confirm(f"Delete the last recorded sample of \"{sign.word}\"?"):
-            self.dictionary.remove_sample(sign, sign.samples[-1])
+        number = self.samples.currentRow() + 1
+        if self._confirm(f"Delete sample #{number} of \"{sign.word}\"? It cannot be undone."):
+            row = self.samples.currentRow()
+            self.dictionary.remove_sample(sign, sample_id)
+            self._gif_shown = None
             self.refresh(select=sign)
+            self._fill_samples(sign, select=row)  # stay near the deleted one
 
     def delete_sign(self) -> None:
         sign = self.current

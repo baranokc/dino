@@ -142,6 +142,13 @@ QListWidget#signGrid::item:hover {{ border-color: rgba(0, 229, 255, 0.55); }}
 QListWidget#signGrid::item:selected {{
     background: rgba(0, 229, 255, 0.12); border: 1px solid {c.COLOR_CYAN}; color: {c.COLOR_CYAN};
 }}
+QListWidget#sampleStrip {{
+    background: {c.COLOR_PANEL}; border: 1px solid {c.COLOR_BORDER}; border-radius: 10px; outline: none;
+}}
+QListWidget#sampleStrip::item {{ color: {c.COLOR_MUTED}; border-radius: 8px; padding: 1px; font-size: 10px; }}
+QListWidget#sampleStrip::item:selected {{
+    background: rgba(0, 229, 255, 0.14); border: 1px solid {c.COLOR_CYAN}; color: {c.COLOR_CYAN};
+}}
 QListWidget#wordList {{
     background: {c.COLOR_PANEL}; border: 1px solid {c.COLOR_BORDER}; border-radius: 10px;
     outline: none; padding: 4px;
